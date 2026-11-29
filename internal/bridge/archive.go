@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 const Instructions = `# AIBridge portable development workspace
@@ -38,7 +39,7 @@ AIBridge does not contact an AI service. The user uploads and downloads artifact
        mkdir -p .git/info
        printf '%s\n' '* -text -filter -ident -working-tree-encoding' > .git/info/attributes
        git add -A
-       git commit -m "AIBridge exported baseline"
+       git commit --allow-empty -m "AIBridge exported baseline"
 
    Inspect .gitattributes before staging; the info/attributes override preserves
    exact exported bytes and disables attribute-driven content transformations.
@@ -101,6 +102,7 @@ Never fabricate execution or test results. Never hand-write hunks when Git is av
 
 func zipEntry(writer *zip.Writer, name string, data []byte, mode os.FileMode) error {
 	header := &zip.FileHeader{Name: name, Method: zip.Deflate}
+	header.Modified = time.Date(1980, time.January, 1, 0, 0, 0, 0, time.UTC)
 	header.SetMode(mode)
 	entry, err := writer.CreateHeader(header)
 	if err != nil {

@@ -1,6 +1,7 @@
 package bridge
 
 import (
+	"archive/zip"
 	"bytes"
 	"os"
 	"path/filepath"
@@ -329,5 +330,41 @@ func TestMetadataLimitsAreSymmetric(test *testing.T) {
 	var value any
 	if err = readJSON(path, &value); err == nil {
 		test.Fatal("oversized metadata read")
+	}
+}
+
+func TestEmptyFilteredSnapshotAndPortableZIPDates(test *testing.T) {
+	repo := fixture(test)
+	repo.Config.Export.Exclude = []string{"**"}
+	session, _ := repo.Session("")
+	session.Policy = repo.Config.Export
+	source := baseline(test, repo)
+	if len(source.Files) != 0 {
+		test.Fatal("expected empty filtered state")
+	}
+	if !strings.Contains(Instructions, "git commit --allow-empty") {
+		test.Fatal("empty-baseline instructions missing")
+	}
+	output := filepath.Join(test.TempDir(), "empty.zip")
+	if _, err := repo.Export(source, output, 100<<20); err != nil {
+		test.Fatal(err)
+	}
+	archive, err := zip.OpenReader(output)
+	if err != nil {
+		test.Fatal(err)
+	}
+	defer archive.Close()
+	for _, entry := range archive.File {
+		if entry.Modified.Year() != 1980 || entry.Modified.Month() != 1 || entry.Modified.Day() != 1 {
+			test.Fatal("invalid portable ZIP timestamp")
+		}
+	}
+	dir, cleanup, err := repo.tempGit(source)
+	if err != nil {
+		test.Fatal(err)
+	}
+	defer cleanup()
+	if string(bytes.TrimSpace(mustGit(test, dir, "ls-files"))) != "" {
+		test.Fatal("empty baseline contains files")
 	}
 }
