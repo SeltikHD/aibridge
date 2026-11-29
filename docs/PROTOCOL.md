@@ -164,8 +164,12 @@ application and export/sync/ack. `doctor` reports them. Rollback checks every af
 file/index version against the recorded after state; for interrupted operations it
 also permits the before state, allowing partial completion. Any third state is a
 subsequent edit and makes automatic rollback unsafe. Rollback writes `rolling_back`,
-restores the before versions, restores the session source only if still applicable,
-then marks `rolled_back`. It never restores an entire index or resets a repository.
+restores the before versions, clears stale pending deliveries, then marks
+`rolled_back`. The acknowledged AI state is deliberately retained: local recovery
+cannot revert the AI's files or memory. The restored local files are differences
+to communicate with a subsequent sync or full export. If an interrupted operation
+had not yet durably advanced acknowledgment, its earlier acknowledgment remains.
+Rollback never restores an entire index or resets a repository.
 
 Before-index objects are recreated from verified recovery content when necessary,
 so ordinary Git pruning does not invalidate recovery of a staged dirty baseline.

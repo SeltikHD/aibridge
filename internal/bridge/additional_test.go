@@ -261,3 +261,42 @@ func TestRollbackRecreatesPrunedIndexObject(test *testing.T) {
 		test.Fatal("index not restored after pruning")
 	}
 }
+
+func TestRollbackRetainsAcknowledgedAIState(test *testing.T) {
+	repo := fixture(test)
+	source := baseline(test, repo)
+	patch := aiPatch(test, repo, source, func(dir string) { text(test, dir, "hello.txt", "AI knows this state\n") })
+	result := review(test, repo, patch)
+	operation := apply(test, repo, result, false)
+	candidate, err := repo.RollbackCandidate(operation.ID)
+	if err != nil {
+		test.Fatal(err)
+	}
+	if err = repo.Rollback(candidate); err != nil {
+		test.Fatal(err)
+	}
+	session, _ := repo.Session("")
+	if session.Acknowledged != result.Target {
+		test.Fatal("rollback falsely assumed AI reverted")
+	}
+	current := capture(test, repo, session.Policy)
+	reverse, err := repo.GeneratePatch(result.TargetSnapshot, current)
+	if err != nil {
+		test.Fatal(err)
+	}
+	ai, cleanup, err := repo.tempGit(result.TargetSnapshot)
+	if err != nil {
+		test.Fatal(err)
+	}
+	defer cleanup()
+	if _, err = gitInput(ai, reverse, "apply", "--index", "-"); err != nil {
+		test.Fatal(err)
+	}
+	restored, err := repo.snapshotFromGit(ai, result.TargetSnapshot)
+	if err != nil {
+		test.Fatal(err)
+	}
+	if restored.ID != source.ID {
+		test.Fatal("rollback differences cannot be sent back to AI")
+	}
+}

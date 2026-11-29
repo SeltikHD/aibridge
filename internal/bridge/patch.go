@@ -712,11 +712,8 @@ func (repo *Repository) Rollback(operation *Operation) error {
 		}
 	}
 	session, _ := repo.Session(operation.Session)
-	if session.Acknowledged == operation.Target {
-		session.Acknowledged = operation.Source
-	}
 	session.Pending = []Pending{}
-	session.History = append(session.History, Event{ID: operation.ID, Kind: "rollback", Snapshot: session.Acknowledged, At: now()})
+	session.History = append(session.History, Event{ID: operation.ID, Kind: "rollback", Snapshot: session.Acknowledged, At: now(), Detail: "local recovery; AI acknowledgment unchanged"})
 	if err := repo.Save(); err != nil {
 		return err
 	}

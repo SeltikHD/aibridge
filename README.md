@@ -331,7 +331,10 @@ before/after files from an interrupted operation, but refuses unrelated subseque
 changes. Preserve those changes manually and retry; do not blindly delete journals.
 For an orphaned lock, first verify no AIBridge process is running, then remove only
 the exact lock path reported by `doctor`. Doctor diagnoses rather than automatically
-resetting state. If metadata is corrupt, keep a backup of the Git-local directory;
+resetting state. Rollback does not pretend the AI reverted its own workspace: its
+acknowledged baseline stays unchanged. Send the restored local differences with
+`sync` (under your export policy), or upload a fresh full export.
+If metadata is corrupt, keep a backup of the Git-local directory;
 do not guess an acknowledgment or delete recovery content you still need.
 
 ## Architecture and protocol

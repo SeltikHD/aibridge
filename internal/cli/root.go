@@ -539,7 +539,7 @@ func (application *app) rollbackCommand() *cobra.Command {
 		if err = repo.Rollback(operation); err != nil {
 			return err
 		}
-		return application.emit(command, operation, "Rolled back "+operation.ID+"; unrelated files and index entries preserved.")
+		return application.emit(command, operation, "Rolled back "+operation.ID+"; unrelated files and index entries preserved.\nAI acknowledgment is unchanged: use status and sync, or a full export, to tell the AI about local recovery.")
 	}}
 	command.Flags().StringVar(&id, "id", "", "Operation ID (defaults to latest eligible operation)")
 	command.Flags().BoolVarP(&yes, "yes", "y", false, "Confirm restoration without prompting")
