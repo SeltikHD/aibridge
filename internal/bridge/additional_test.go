@@ -300,3 +300,11 @@ func TestRollbackRetainsAcknowledgedAIState(test *testing.T) {
 		test.Fatal("rollback differences cannot be sent back to AI")
 	}
 }
+
+func TestPortableGitAliasesAndInvalidUTF8(test *testing.T) {
+	for _, name := range []string{".g\u200cit/config", ".git\ufeff/config", string([]byte{'a', 0xff})} {
+		if SafePath(name) == nil {
+			test.Fatalf("unsafe portable path accepted: %q", name)
+		}
+	}
+}

@@ -11,7 +11,7 @@ import (
 )
 
 func gitInput(dir string, input []byte, args ...string) ([]byte, error) {
-	options := []string{"--literal-pathspecs", "-c", "core.hooksPath=" + filepath.Join(os.TempDir(), "aibridge-disabled-hooks"), "-c", "core.fsmonitor=false", "-c", "core.autocrlf=false", "-c", "core.quotePath=false"}
+	options := []string{"--literal-pathspecs", "-c", "core.hooksPath=" + filepath.Join(os.TempDir(), "aibridge-disabled-hooks"), "-c", "core.fsmonitor=false", "-c", "core.autocrlf=false", "-c", "core.quotePath=false", "-c", "core.protectHFS=true", "-c", "core.protectNTFS=true"}
 	if len(args) > 0 && args[0] == "status" {
 		keys, err := git(dir, "config", "--null", "--name-only", "--get-regexp", `^filter\.`)
 		if err != nil {

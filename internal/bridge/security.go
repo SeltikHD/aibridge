@@ -8,14 +8,24 @@ import (
 	"regexp"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 func SafePath(name string) error {
-	if name == "" || len(name) > 4096 || strings.ContainsAny(name, "\\:\x00\r\n\t") || path.IsAbs(name) || path.Clean(name) != name {
+	if name == "" || !utf8.ValidString(name) || len(name) > 4096 || strings.ContainsAny(name, "\\:\x00\r\n\t") || path.IsAbs(name) || path.Clean(name) != name {
 		return fmt.Errorf("unsafe path %q", name)
 	}
 	for _, part := range strings.Split(name, "/") {
 		lower := strings.ToLower(part)
+		gitAlias := strings.Map(func(char rune) rune {
+			if unicode.Is(unicode.Cf, char) {
+				return -1
+			}
+			return char
+		}, lower)
+		if gitAlias == ".git" {
+			return fmt.Errorf("unsafe Git directory alias %q", name)
+		}
 		if part == "." || part == ".." || lower == ".git" || strings.HasPrefix(lower, ".git~") || strings.HasSuffix(part, ".") || strings.HasSuffix(part, " ") {
 			return fmt.Errorf("unsafe path %q", name)
 		}
