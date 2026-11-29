@@ -1,0 +1,9 @@
+/aibridge
+/aibridge.exe
+/dist/
+/coverage.out
+/coverage.html
+*.test
+.DS_Store
+Thumbs.db
+/aibridge-*.zip
