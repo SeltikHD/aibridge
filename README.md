@@ -207,9 +207,9 @@ must explicitly pass `--yes`. JSON application also requires `--yes`.
 
 Exit codes: **0** success, **1** error (including usage, validation, conflicts,
 doctor findings, and unsafe input), **3** declined/missing approval. JSON results
-go to stdout; errors and progress go to stderr. Plain text is deliberately
-uncolored, including when `NO_COLOR` is set or output is redirected; there is no
-alternate full-screen interface to impede scripting.
+go to stdout; errors and progress go to stderr. Headings and warnings use lightweight
+color on capable interactive terminals. `NO_COLOR` always disables color; redirected
+output is plain by default. There is no full-screen interface to impede scripting.
 
 ## Sessions
 
@@ -257,8 +257,10 @@ per archive. Total limits apply to both compressed and uncompressed ZIP sizes,
 including metadata. Files exceeding limits cause an error, not silent omission.
 `include_untracked` requires `include_uncommitted` in configuration. The project
 name is a shareable logical identifier; set it before starting sessions.
-`ui.color` accepts `auto`, `never`, or `always` for schema compatibility; this
-release uses portable plain output in every mode. No color dependency is needed.
+`ui.color` accepts `auto`, `never`, or `always`. Auto requires a character-device
+output and a nonempty, non-dumb `TERM`; always explicitly enables ANSI styling even
+when redirected. `NO_COLOR` takes precedence in every mode. JSON is never styled.
+No extra terminal dependency is needed for these lightweight headings and warnings.
 
 Optional `.aibridgeignore` adds exclusions, one per line. Empty lines and lines
 beginning with `#` are ignored; surrounding whitespace is trimmed. Matching is

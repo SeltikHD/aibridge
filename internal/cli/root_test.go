@@ -246,3 +246,44 @@ func TestBranchDivergenceStatus(test *testing.T) {
 		test.Fatal(output)
 	}
 }
+
+func TestColorAndJSONPolicy(test *testing.T) {
+	previous, wasSet := os.LookupEnv("NO_COLOR")
+	if err := os.Unsetenv("NO_COLOR"); err != nil {
+		test.Fatal(err)
+	}
+	test.Cleanup(func() {
+		if wasSet {
+			_ = os.Setenv("NO_COLOR", previous)
+		} else {
+			_ = os.Unsetenv("NO_COLOR")
+		}
+	})
+	command := New("test", "", "")
+	var output bytes.Buffer
+	command.SetOut(&output)
+	application := &app{color: "always"}
+	if err := application.emit(command, map[string]bool{"ok": true}, "Header\nWARNING: review this"); err != nil {
+		test.Fatal(err)
+	}
+	if !strings.Contains(output.String(), "\x1b[") {
+		test.Fatal("forced styling absent")
+	}
+	output.Reset()
+	application.json = true
+	if err := application.emit(command, map[string]bool{"ok": true}, "Header"); err != nil {
+		test.Fatal(err)
+	}
+	if strings.Contains(output.String(), "\x1b[") {
+		test.Fatal("JSON styled")
+	}
+	application.json = false
+	test.Setenv("NO_COLOR", "1")
+	if application.style(command, "Header") != "Header" {
+		test.Fatal("NO_COLOR ignored")
+	}
+	application.color = "never"
+	if application.style(command, "Header") != "Header" {
+		test.Fatal("color never ignored")
+	}
+}

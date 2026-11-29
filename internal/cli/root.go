@@ -22,6 +22,7 @@ type app struct {
 	json    bool
 	verbose bool
 	session string
+	color   string
 }
 
 func Run(args []string, version, commit, date string) int {
@@ -51,8 +52,33 @@ func (application *app) emit(command *cobra.Command, value any, text string) err
 	if application.json {
 		return json.NewEncoder(command.OutOrStdout()).Encode(value)
 	}
-	_, err := fmt.Fprintln(command.OutOrStdout(), text)
+	_, err := fmt.Fprintln(command.OutOrStdout(), application.style(command, text))
 	return err
+}
+
+func (application *app) style(command *cobra.Command, text string) string {
+	if _, disabled := os.LookupEnv("NO_COLOR"); disabled || application.color == "never" {
+		return text
+	}
+	enabled := application.color == "always"
+	if !enabled {
+		if file, ok := command.OutOrStdout().(*os.File); ok {
+			info, err := file.Stat()
+			enabled = err == nil && info.Mode()&os.ModeCharDevice != 0 && os.Getenv("TERM") != "" && os.Getenv("TERM") != "dumb"
+		}
+	}
+	if !enabled {
+		return text
+	}
+	lines := strings.Split(text, "\n")
+	for index, line := range lines {
+		if strings.Contains(line, "WARNING:") || strings.HasPrefix(line, "ERROR:") {
+			lines[index] = "\x1b[1;33m" + line + "\x1b[0m"
+		} else if index == 0 && line != "" {
+			lines[index] = "\x1b[1;36m" + line + "\x1b[0m"
+		}
+	}
+	return strings.Join(lines, "\n")
 }
 func confirm(command *cobra.Command, yes bool, message string) error {
 	if yes {
@@ -92,6 +118,7 @@ func (application *app) open(command *cobra.Command) (*bridge.Repository, func()
 	if application.verbose {
 		fmt.Fprintf(command.ErrOrStderr(), "Repository: %s\nLocal state: %s\n", repo.Root, repo.Local)
 	}
+	application.color = repo.Config.UI.Color
 	return repo, unlock, nil
 }
 
@@ -101,6 +128,7 @@ func (application *app) initCommand() *cobra.Command {
 		if err != nil {
 			return err
 		}
+		application.color = repo.Config.UI.Color
 		return application.emit(command, map[string]string{"root": repo.Root, "config": filepath.Join(repo.Root, bridge.ConfigName), "state": repo.Local}, "Initialized AIBridge. Edit "+filepath.Join(repo.Root, bridge.ConfigName)+" to configure export rules.\nSynchronization state stays in "+repo.Local)
 	}}
 }
@@ -291,7 +319,7 @@ func (application *app) patchCommand(name string) *cobra.Command {
 				return errDeclined
 			}
 		} else {
-			fmt.Fprint(command.OutOrStdout(), text)
+			fmt.Fprint(command.OutOrStdout(), application.style(command, text))
 		}
 		if err = confirm(command, yes, "Apply these changes (no commit or push)?"); err != nil {
 			return err
