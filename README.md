@@ -374,7 +374,9 @@ See [synchronization protocol](docs/PROTOCOL.md) and [patch bundles](docs/BUNDLE
 - Portable paths are conservatively restricted; control characters, backslashes,
   Windows reserved names and case collisions are rejected even on Linux.
 - Snapshot storage/history has no automatic garbage collector. Repositories with many
-  large binary versions need manual disk monitoring. Git subprocesses are not a CPU/
+  large binary versions need manual disk monitoring. Individual local JSON metadata
+  documents are bounded to 32 MiB; overly broad exports or very long histories fail
+  explicitly before writing unreadable metadata. Git subprocesses are not a CPU/
   memory sandbox. Archive creation needs a filesystem supporting hard links (NTFS,
   APFS, ext4, etc.) for atomic no-overwrite publication; FAT-like filesystems fail safely.
 - Inbound availability and the AI's filesystem cannot be observed automatically.

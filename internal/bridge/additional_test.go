@@ -308,3 +308,26 @@ func TestPortableGitAliasesAndInvalidUTF8(test *testing.T) {
 		}
 	}
 }
+
+func TestMetadataLimitsAreSymmetric(test *testing.T) {
+	path := filepath.Join(test.TempDir(), "large.json")
+	if err := atomicJSON(path, strings.Repeat("x", metadataLimit)); err == nil {
+		test.Fatal("writer created metadata its reader cannot accept")
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		test.Fatal("oversized metadata published")
+	}
+	file, err := os.Create(path)
+	if err != nil {
+		test.Fatal(err)
+	}
+	if err = file.Truncate(metadataLimit + 1); err != nil {
+		file.Close()
+		test.Fatal(err)
+	}
+	file.Close()
+	var value any
+	if err = readJSON(path, &value); err == nil {
+		test.Fatal("oversized metadata read")
+	}
+}

@@ -13,6 +13,7 @@ import (
 
 const Schema = 1
 const ConfigName = ".aibridge.json"
+const metadataLimit = 32 << 20
 
 type Policy struct {
 	IncludeUncommitted bool     `json:"include_uncommitted"`
@@ -121,6 +122,9 @@ func atomicJSON(path string, value any) error {
 	if err != nil {
 		return err
 	}
+	if len(data)+1 > metadataLimit {
+		return fmt.Errorf("metadata exceeds the 32 MiB safety limit; reduce the export scope or archive old local history")
+	}
 	return atomicWrite(path, append(data, '\n'), 0600)
 }
 
@@ -155,7 +159,14 @@ func readJSON(path string, value any) error {
 		return err
 	}
 	defer file.Close()
-	decoder := json.NewDecoder(io.LimitReader(file, 32<<20))
+	info, err := file.Stat()
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() || info.Size() > metadataLimit {
+		return fmt.Errorf("JSON metadata must be a regular file within the 32 MiB limit: %s", path)
+	}
+	decoder := json.NewDecoder(io.LimitReader(file, metadataLimit))
 	decoder.DisallowUnknownFields()
 	if err = decoder.Decode(value); err != nil {
 		return fmt.Errorf("invalid JSON %s: %w", path, err)
