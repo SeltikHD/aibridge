@@ -19,6 +19,10 @@ type Change struct {
 	AfterMode  string   `json:"after_mode,omitempty"`
 	Warnings   []string `json:"warnings,omitempty"`
 }
+type Rename struct {
+	From string `json:"from"`
+	To   string `json:"to"`
+}
 type Review struct {
 	VerifiedBundle     bool             `json:"verified_bundle"`
 	Metadata           *Bundle          `json:"metadata,omitempty"`
@@ -26,6 +30,10 @@ type Review struct {
 	Target             string           `json:"target_snapshot"`
 	Changes            []Change         `json:"changes"`
 	Statistics         string           `json:"statistics"`
+	Insertions         int              `json:"insertions"`
+	Deletions          int              `json:"deletions"`
+	BinaryFiles        int              `json:"binary_files"`
+	Renames            []Rename         `json:"renames"`
 	BaselineCompatible bool             `json:"baseline_compatible"`
 	DivergentSessions  []string         `json:"divergent_sessions,omitempty"`
 	SourceSnapshot     *Snapshot        `json:"-"`
@@ -241,6 +249,9 @@ func (repo *Repository) ReviewPatch(session *Session, input *PatchInput, threeWa
 	}
 	review := &Review{VerifiedBundle: input.Metadata != nil, Metadata: input.Metadata, Source: source.ID, Target: target.ID, Statistics: statistics, BaselineCompatible: true, SourceSnapshot: source, TargetSnapshot: target, ActualSnapshot: target, Changes: []Change{}}
 	review.ReviewedFiles = map[string]*File{}
+	if err := review.gitStatistics(dir); err != nil {
+		return nil, err
+	}
 	before, after := filesByPath(source), filesByPath(target)
 	local := *source
 	local.Files = append([]File{}, source.Files...)
@@ -327,6 +338,67 @@ func (repo *Repository) ReviewPatch(session *Session, input *PatchInput, threeWa
 	}
 	sort.Strings(review.DivergentSessions)
 	return review, nil
+}
+
+func (review *Review) gitStatistics(dir string) error {
+	numstat, err := git(dir, "diff", "--cached", "--numstat", "-z", "--find-renames", "--no-ext-diff", "--no-textconv", "HEAD", "--")
+	if err != nil {
+		return err
+	}
+	records := bytes.Split(numstat, []byte{0})
+	for index := 0; index < len(records); index++ {
+		if len(records[index]) == 0 {
+			continue
+		}
+		fields := bytes.SplitN(records[index], []byte{'\t'}, 3)
+		if len(fields) != 3 {
+			return fmt.Errorf("invalid Git numstat")
+		}
+		if string(fields[0]) == "-" {
+			review.BinaryFiles++
+		} else {
+			added, err := strconv.Atoi(string(fields[0]))
+			if err != nil {
+				return err
+			}
+			removed, err := strconv.Atoi(string(fields[1]))
+			if err != nil {
+				return err
+			}
+			review.Insertions += added
+			review.Deletions += removed
+		}
+		if len(fields[2]) == 0 {
+			index += 2
+		}
+	}
+	names, err := git(dir, "diff", "--cached", "--name-status", "-z", "--find-renames", "--no-ext-diff", "--no-textconv", "HEAD", "--")
+	if err != nil {
+		return err
+	}
+	review.Renames = []Rename{}
+	entries := bytes.Split(names, []byte{0})
+	for index := 0; index < len(entries); {
+		if len(entries[index]) == 0 {
+			index++
+			continue
+		}
+		status := string(entries[index])
+		index++
+		if index >= len(entries) {
+			return fmt.Errorf("invalid Git name-status")
+		}
+		if strings.HasPrefix(status, "R") {
+			if index+1 >= len(entries) {
+				return fmt.Errorf("invalid Git rename record")
+			}
+			review.Renames = append(review.Renames, Rename{From: string(entries[index]), To: string(entries[index+1])})
+			index += 2
+		} else {
+			index++
+		}
+	}
+	return nil
 }
 
 type IndexEntry struct {
