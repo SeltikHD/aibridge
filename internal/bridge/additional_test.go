@@ -211,3 +211,53 @@ func FuzzSafePath(test *testing.F) {
 		}
 	})
 }
+
+func TestCaptureNeverRunsConfiguredFilters(test *testing.T) {
+	repo := fixture(test)
+	text(test, repo.Root, ".gitattributes", "hello.txt filter=aibridge-test\n")
+	mustGit(test, repo.Root, "config", "filter.aibridge-test.process", "aibridge-command-that-must-not-be-executed")
+	mustGit(test, repo.Root, "config", "filter.aibridge-test.required", "true")
+	text(test, repo.Root, "hello.txt", "modified bytes\n")
+	policy := repo.Config.Export
+	policy.IncludeUncommitted = true
+	snapshot := capture(test, repo, policy)
+	if string(mustBlob(test, repo, filesByPath(snapshot)["hello.txt"])) != "modified bytes\n" {
+		test.Fatal("filter changed source bytes")
+	}
+	if strings.Contains(WorkingStatus(repo.Root), "must-not-be-executed") {
+		test.Fatal("status attempted to run filter")
+	}
+}
+
+func TestRollbackRecreatesPrunedIndexObject(test *testing.T) {
+	repo := fixture(test)
+	text(test, repo.Root, "hello.txt", "uncommitted staged baseline\n")
+	mustGit(test, repo.Root, "add", "hello.txt")
+	session, _ := repo.Session("")
+	policy := repo.Config.Export
+	policy.IncludeUncommitted = true
+	source := capture(test, repo, policy)
+	if err := repo.RecordOutbound(session, source, "export", policy); err != nil {
+		test.Fatal(err)
+	}
+	if err := repo.Acknowledge(session, source.ID); err != nil {
+		test.Fatal(err)
+	}
+	patch := aiPatch(test, repo, source, func(dir string) { text(test, dir, "hello.txt", "AI replaces staged baseline\n") })
+	operation := apply(test, repo, review(test, repo, patch), true)
+	mustGit(test, repo.Root, "prune", "--expire=now")
+	candidate, err := repo.RollbackCandidate(operation.ID)
+	if err != nil {
+		test.Fatal(err)
+	}
+	if err = repo.Rollback(candidate); err != nil {
+		test.Fatal(err)
+	}
+	if string(read(test, repo.Root, "hello.txt")) != "uncommitted staged baseline\n" {
+		test.Fatal("pruned baseline not restored")
+	}
+	data := mustGit(test, repo.Root, "show", ":hello.txt")
+	if string(data) != "uncommitted staged baseline\n" {
+		test.Fatal("index not restored after pruning")
+	}
+}

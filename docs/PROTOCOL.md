@@ -167,5 +167,8 @@ subsequent edit and makes automatic rollback unsafe. Rollback writes `rolling_ba
 restores the before versions, restores the session source only if still applicable,
 then marks `rolled_back`. It never restores an entire index or resets a repository.
 
+Before-index objects are recreated from verified recovery content when necessary,
+so ordinary Git pruning does not invalidate recovery of a staged dirty baseline.
+
 Do not edit files or run other Git writers while applying or rolling back. The lock
 serializes AIBridge processes but cannot prevent an external editor or Git command.

@@ -2,6 +2,7 @@ package bridge
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -10,7 +11,29 @@ import (
 )
 
 func gitInput(dir string, input []byte, args ...string) ([]byte, error) {
-	options := []string{"-c", "core.hooksPath=" + filepath.Join(os.TempDir(), "aibridge-disabled-hooks"), "-c", "core.fsmonitor=false", "-c", "core.autocrlf=false", "-c", "core.quotePath=false"}
+	options := []string{"--literal-pathspecs", "-c", "core.hooksPath=" + filepath.Join(os.TempDir(), "aibridge-disabled-hooks"), "-c", "core.fsmonitor=false", "-c", "core.autocrlf=false", "-c", "core.quotePath=false"}
+	if len(args) > 0 && args[0] == "status" {
+		keys, err := git(dir, "config", "--null", "--name-only", "--get-regexp", `^filter\.`)
+		if err != nil {
+			var exit *exec.ExitError
+			if !errors.As(err, &exit) || exit.ExitCode() != 1 {
+				return nil, err
+			}
+		}
+		filters := map[string]bool{}
+		for _, key := range bytes.Split(keys, []byte{0}) {
+			name := string(key)
+			separator := strings.LastIndex(name, ".")
+			if separator > len("filter.") {
+				filters[name[:separator]] = true
+			}
+		}
+		for name := range filters {
+			for _, setting := range []string{"clean=", "smudge=", "process=", "required=false"} {
+				options = append(options, "-c", name+"."+setting)
+			}
+		}
+	}
 	command := exec.Command("git", append(options, args...)...)
 	command.Dir = dir
 	for _, variable := range os.Environ() {

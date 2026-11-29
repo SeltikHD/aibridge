@@ -690,6 +690,22 @@ func (repo *Repository) Rollback(operation *Operation) error {
 			return err
 		}
 		if operation.Staged {
+			if file.IndexBefore != nil {
+				if file.Before == nil {
+					return fmt.Errorf("missing recovery data for staged file %s", file.Path)
+				}
+				data, err := repo.Blob(*file.Before)
+				if err != nil {
+					return err
+				}
+				object, err := gitInput(repo.Root, data, "hash-object", "-w", "--stdin", "--no-filters")
+				if err != nil {
+					return err
+				}
+				if strings.TrimSpace(string(object)) != file.IndexBefore.Object {
+					return fmt.Errorf("recovery index/content mismatch for %s", file.Path)
+				}
+			}
 			if err := repo.setIndex(file.Path, file.IndexBefore); err != nil {
 				return err
 			}
