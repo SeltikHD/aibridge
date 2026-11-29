@@ -180,6 +180,21 @@ func (repo *Repository) Capture(session *Session, policy Policy, allowSecrets, p
 			candidates = append(candidates, candidate{string(fields[1]), meta[0], meta[2]})
 		}
 	}
+	if policy.IncludeUncommitted && session.Acknowledged != "" {
+		known, err := repo.LoadSnapshot(session.Acknowledged)
+		if err != nil {
+			return nil, err
+		}
+		existing := map[string]bool{}
+		for _, candidate := range candidates {
+			existing[candidate.name] = true
+		}
+		for _, file := range known.Files {
+			if !existing[file.Path] {
+				candidates = append(candidates, candidate{file.Path, file.Mode, ""})
+			}
+		}
+	}
 	sort.Slice(candidates, func(first, second int) bool { return candidates[first].name < candidates[second].name })
 	seen := map[string]bool{}
 	var total int64
@@ -390,6 +405,24 @@ func (repo *Repository) GeneratePatch(source, target *Snapshot) ([]byte, error) 
 		return nil, err
 	}
 	return git(dir, "diff", "--cached", "--binary", "--full-index", "--no-ext-diff", "--no-textconv", "--find-renames", "HEAD", "--")
+}
+
+func (repo *Repository) ValidateSync(source, target *Snapshot, policy Policy) error {
+	if policy.IncludeUncommitted {
+		return nil
+	}
+	files := filesByPath(target)
+	for _, name := range FileChanges(source, target) {
+		expected := filePointer(files, name)
+		current, err := repo.readDiskFile(name, modeOf(expected), false)
+		if err != nil {
+			return err
+		}
+		if !equalFile(expected, current) {
+			return fmt.Errorf("committed-only update would send %s differently from your working files; commit intended changes first, or export and acknowledge a new --include-uncommitted baseline", name)
+		}
+	}
+	return nil
 }
 
 func (repo *Repository) Acknowledge(session *Session, id string) error {

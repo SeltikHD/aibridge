@@ -194,6 +194,9 @@ func (application *app) exportCommand(incremental bool) *cobra.Command {
 		var changed []string
 		if incremental {
 			changed = bridge.FileChanges(source, snapshot)
+			if err := repo.ValidateSync(source, snapshot, policy); err != nil {
+				return err
+			}
 			if len(changed) == 0 {
 				return application.emit(command, map[string]any{"changed_files": []string{}, "snapshot_id": snapshot.ID, "generated": false}, "No exported file changes since acknowledged snapshot.")
 			}
@@ -491,6 +494,9 @@ func (application *app) diffCommand() *cobra.Command {
 		}
 		target, err := repo.Capture(session, session.Policy, true, true)
 		if err != nil {
+			return err
+		}
+		if err := repo.ValidateSync(source, target, session.Policy); err != nil {
 			return err
 		}
 		patch, err := repo.GeneratePatch(source, target)

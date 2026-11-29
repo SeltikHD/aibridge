@@ -170,6 +170,13 @@ backup. `--include-untracked` implies uncommitted inclusion and also selects
 non-ignored untracked files. Tracked files remain tracked even if `.gitignore`
 matches them, consistent with Git's semantics.
 
+Working-state exports also retain files already known to the acknowledged AI
+snapshot, including AI-created files you have not staged yet. This does not opt
+unrelated new untracked files into the export. Committed-only `sync` and `diff`
+refuse any changed target path whose actual working bytes differ from HEAD,
+preventing an update from accidentally reversing unstaged AI work. Commit first,
+or establish a new working-state baseline with `export --include-uncommitted`.
+
 The last generated full export stores the session's policy. Keep that policy
 consistent for incremental updates. Changing configuration, `.aibridgeignore`, or
 effective inclusion flags requires a fresh full export and acknowledgment.

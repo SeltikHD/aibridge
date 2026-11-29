@@ -368,3 +368,59 @@ func TestEmptyFilteredSnapshotAndPortableZIPDates(test *testing.T) {
 		test.Fatal("empty baseline contains files")
 	}
 }
+
+func TestKnownAIAdditionsRemainInDirtyPolicy(test *testing.T) {
+	repo := fixture(test)
+	session, _ := repo.Session("")
+	policy := repo.Config.Export
+	policy.IncludeUncommitted = true
+	session.Policy = policy
+	source := baseline(test, repo)
+	patch := aiPatch(test, repo, source, func(dir string) { text(test, dir, "AI new file.txt", "known to AI but not Git\n") })
+	result := review(test, repo, patch)
+	apply(test, repo, result, false)
+	text(test, repo.Root, "unknown untracked.txt", "do not export\n")
+	current := capture(test, repo, session.Policy)
+	if current.ID != result.Target {
+		test.Fatal("known AI addition was treated as deleted")
+	}
+	if _, ok := filesByPath(current)["unknown untracked.txt"]; ok {
+		test.Fatal("unknown untracked file leaked into selection")
+	}
+	if index, err := repo.indexEntry("AI new file.txt"); err != nil || index != nil {
+		test.Fatal("default apply staged its addition", err)
+	}
+}
+
+func TestCommittedSyncCannotReverseUnstagedAIWork(test *testing.T) {
+	for _, kind := range []string{"modify", "add", "delete"} {
+		test.Run(kind, func(test *testing.T) {
+			repo := fixture(test)
+			source := baseline(test, repo)
+			patch := aiPatch(test, repo, source, func(dir string) {
+				switch kind {
+				case "modify":
+					text(test, dir, "hello.txt", "AI change\n")
+				case "add":
+					text(test, dir, "AI addition.txt", "new\n")
+				case "delete":
+					if err := os.Remove(filepath.Join(dir, "hello.txt")); err != nil {
+						test.Fatal(err)
+					}
+				}
+			})
+			result := review(test, repo, patch)
+			apply(test, repo, result, false)
+			session, _ := repo.Session("")
+			head := capture(test, repo, session.Policy)
+			if err := repo.ValidateSync(result.TargetSnapshot, head, session.Policy); err == nil {
+				test.Fatal("sync would reverse uncommitted inbound application")
+			}
+			commitAll(test, repo.Root)
+			head = capture(test, repo, session.Policy)
+			if err := repo.ValidateSync(result.TargetSnapshot, head, session.Policy); err != nil {
+				test.Fatal(err)
+			}
+		})
+	}
+}

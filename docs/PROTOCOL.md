@@ -125,6 +125,14 @@ paths. With default committed-only policy, status deliberately examines tracked
 worktree bytes so local dirty changes remain visible, whereas `diff`/`sync` follow
 the persisted export policy. Git worktree status is reported separately.
 
+For working-state selection, acknowledged file paths are bridge-tracked even before
+they enter Git's index. They remain eligible unless deleted or explicitly excluded;
+other new untracked files still require opt-in. For committed-only incremental
+selection, every changed target path must match the actual working file before an
+update is generated. Otherwise the command refuses and recommends committing or
+establishing a working-state baseline. This prevents reversing an uncommitted inbound
+application merely because HEAD has not yet advanced to it.
+
 Inbound files are external artifacts; “pending inbound” cannot be discovered before
 the user provides one. Successful `apply` events are the inbound history.
 

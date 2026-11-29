@@ -155,6 +155,10 @@ func filesByPath(snapshot *Snapshot) map[string]File {
 }
 
 func (repo *Repository) diskFile(name string, fallback string) (*File, error) {
+	return repo.readDiskFile(name, fallback, true)
+}
+
+func (repo *Repository) readDiskFile(name string, fallback string, persist bool) (*File, error) {
 	full, err := safeDiskPath(repo.Root, name)
 	if err != nil {
 		return nil, err
@@ -183,8 +187,10 @@ func (repo *Repository) diskFile(name string, fallback string) (*File, error) {
 		mode = "100755"
 	}
 	file := &File{Path: name, SHA256: digest(data), Size: int64(len(data)), Mode: mode}
-	if err := atomicWrite(repo.blobPath(file.SHA256), data, 0600); err != nil {
-		return nil, err
+	if persist {
+		if err := atomicWrite(repo.blobPath(file.SHA256), data, 0600); err != nil {
+			return nil, err
+		}
 	}
 	return file, nil
 }
